@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="utf-8" />
+  <title>Traffic Dashboard | Smart City</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Tailwind CDN (no local build needed) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <header class="bg-gradient-to-r from-sky-600 to-indigo-600 text-white shadow">
+    <div class="max-w-6xl mx-auto px-4 py-5 flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-semibold">Smart City — Traffic Dashboard</h1>
+        <p class="text-sm opacity-90">Live overview of zones, accidents & maintenance</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="seedBtn" class="bg-white/10 border border-white/30 text-white px-3 py-1 rounded-md text-sm hover:bg-white/20">Add demo data</button>
+        <button id="refreshBtn" class="bg-white text-slate-800 px-3 py-1 rounded-md font-medium shadow-sm hover:shadow">Refresh</button>
+        <span id="status" class="text-sm opacity-90">—</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-6 grid gap-6 lg:grid-cols-3">
+    <!-- Health/status bar -->
+    <section class="lg:col-span-3">
+      <div class="bg-white rounded-xl shadow p-4">
+        <div class="flex flex-wrap gap-2 items-center">
+          <div class="text-sm font-semibold">API status:</div>
+          <span id="pingApi" class="text-xs px-2 py-1 rounded bg-slate-100 text-slate-700">/</span>
+          <span id="statusZones" class="text-xs px-2 py-1 rounded bg-slate-100 text-slate-700">/zones</span>
+          <span id="statusAccidents" class="text-xs px-2 py-1 rounded bg-slate-100 text-slate-700">/accidents</span>
+          <span id="statusMaintenance" class="text-xs px-2 py-1 rounded bg-slate-100 text-slate-700">/maintenance</span>
+          <span id="counts" class="ml-auto text-xs text-slate-500">—</span>
+        </div>
+        <div id="topMsg" class="mt-2 text-sm text-amber-700"></div>
+      </div>
+    </section>
+
+    <!-- Left: cards + table -->
+    <section class="lg:col-span-2 space-y-4">
+      <!-- Cards -->
+      <div id="cards" class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="col-span-full text-center text-sm text-slate-500 p-6 bg-white rounded-xl shadow">Loading summary…</div>
+      </div>
+
+      <!-- Table -->
+      <div class="bg-white rounded-2xl shadow p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-lg font-semibold">Zones Overview</h3>
+          <div class="flex items-center gap-4">
+            <label class="text-sm text-slate-700 flex items-center gap-2"><input id="filterHigh" type="checkbox" class="h-4 w-4"> Only High congestion</label>
+            <div class="text-sm text-slate-500" id="lastUpdated">Last updated: —</div>
+          </div>
+        </div>
+        <div class="max-h-[45vh] overflow-auto border rounded-md">
+          <table class="min-w-full divide-y">
+            <thead class="bg-slate-50 sticky top-0">
+              <tr>
+                <th class="px-4 py-3 text-left text-xs font-medium text-slate-600">Zone</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-slate-600">Congestion</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-slate-600">Vehicles</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-slate-600">Avg Speed</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-slate-600">Signals</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-slate-600">Accidents</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-slate-600">Maintenance</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-slate-600">Updated</th>
+              </tr>
+            </thead>
+            <tbody id="zonesTableBody" class="bg-white divide-y">
+              <tr><td colspan="8" class="px-4 py-6 text-center text-sm text-slate-500">Loading table…</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="tableMsg" class="mt-3 text-sm text-slate-500">Loading data…</div>
+      </div>
+    </section>
+
+    <!-- Right: incidents + filter -->
+    <aside class="space-y-4">
+      <div class="bg-white rounded-2xl shadow p-4">
+        <h4 class="text-md font-semibold mb-2">Recent Incidents & Maintenance</h4>
+        <div class="flex items-center gap-2 mb-2">
+          <label class="text-sm text-slate-700 flex items-center gap-2"><input id="filterRecent" type="checkbox" class="h-4 w-4"> Incidents only</label>
+        </div>
+        <div id="incidents" class="flex flex-col gap-3">
+          <div class="text-sm text-slate-500">Loading incidents…</div>
+        </div>
+      </div>
+
+      <!-- Raw JSON quick view (for easy debug) -->
+      <div class="bg-white rounded-2xl shadow p-4">
+        <h4 class="text-md font-semibold mb-2">Raw data</h4>
+        <details class="text-xs">
+          <summary class="cursor-pointer text-slate-600">Toggle raw API JSON</summary>
+          <pre id="rawJson" class="mt-2 p-2 bg-slate-50 border rounded overflow-auto max-h-64 whitespace-pre-wrap"></pre>
+        </details>
+      </div>
+    </aside>
+  </main>
+
+  <footer class="max-w-6xl mx-auto px-4 py-6 text-sm text-slate-500">
+    &copy; 2025 Smart City Services. All rights reserved.
+  </footer>
+
+  <script>
+    // Change if your backend is on a different host/port
+    const API_BASE = (window.API_BASE || 'http://localhost:5001').replace(/\/$/, '');
+    const REFRESH_MS = 15000;
+
+    const el = (id) => document.getElementById(id);
+    const statusEl = el('status');
+    const lastUpdatedEl = el('lastUpdated');
+    const tableMsg = el('tableMsg');
+    const cardsEl = el('cards');
+    const tbody = el('zonesTableBody');
+    const incidentsEl = el('incidents');
+    const filterHigh = el('filterHigh');
+    const filterRecent = el('filterRecent');
+    const countsEl = el('counts');
+    const topMsg = el('topMsg');
+    const rawJsonEl = el('rawJson');
+
+    const okChip = (text) => `<span class="text-xs px-2 py-1 rounded bg-emerald-100 text-emerald-800">${text}</span>`;
+    const badChip = (text) => `<span class="text-xs px-2 py-1 rounded bg-rose-100 text-rose-800">${text}</span>`;
+    const warnChip = (text) => `<span class="text-xs px-2 py-1 rounded bg-amber-100 text-amber-800">${text}</span>`;
+
+    const badge = lvl => {
+      if (lvl === 'Low') return '<span class="px-2 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-semibold">Low</span>';
+      if (lvl === 'Medium') return '<span class="px-2 py-1 rounded-full bg-amber-100 text-amber-800 text-xs font-semibold">Medium</span>';
+      if (lvl === 'High') return '<span class="px-2 py-1 rounded-full bg-red-100 text-red-800 text-xs font-semibold">High</span>';
+      return '<span class="px-2 py-1 rounded-full bg-slate-100 text-slate-700 text-xs">—</span>';
+    };
+    const level = c => c == null ? '—' : (+c < 50 ? 'Low' : +c < 150 ? 'Medium' : 'High');
+    const fmtDT = d => d ? new Date(d).toLocaleString() : '—';
+
+    async function apiGet(endpoint) {
+      try {
+        const r = await fetch(API_BASE + endpoint, { headers: { Accept: 'application/json' }});
+        const text = await r.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch { /* not json */ }
+        return { ok: r.ok, status: r.status, data, text };
+      } catch (e) {
+        return { ok: false, status: 0, data: null, text: String(e) };
+      }
+    }
+
+    async function apiPost(endpoint, body) {
+      try {
+        const r = await fetch(API_BASE + endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify(body)
+        });
+        const text = await r.text();
+        let data = null;
+        try { data = text ? JSON.parse(text) : null; } catch { /* ignore */ }
+        return { ok: r.ok, status: r.status, data, text };
+      } catch (e) {
+        return { ok: false, status: 0, data: null, text: String(e) };
+      }
+    }
+
+    function summarizeStatus(ping, z, a, m) {
+      el('pingApi').innerHTML = ping.ok ? okChip(`/${''} OK`) : badChip(`root ${ping.status||'ERR'}`);
+      el('statusZones').innerHTML = z.ok ? okChip(`/zones ${Array.isArray(z.data)?z.data.length:'OK'}`) : badChip(`/zones ${z.status||'ERR'}`);
+      el('statusAccidents').innerHTML = a.ok ? okChip(`/accidents ${Array.isArray(a.data)?a.data.length:'OK'}`) : badChip(`/accidents ${a.status||'ERR'}`);
+      el('statusMaintenance').innerHTML = m.ok ? okChip(`/maintenance ${Array.isArray(m.data)?m.data.length:'OK'}`) : badChip(`/maintenance ${m.status||'ERR'}`);
+
+      // Helpful message
+      if (!z.ok && z.status === 404) {
+        topMsg.textContent = 'GET /zones not found. Add a GET route for /zones in backend or adjust API_BASE.';
+      } else if (!a.ok && a.status === 404) {
+        topMsg.textContent = 'GET /accidents not found. Register /accidents GET route.';
+      } else if (!m.ok && m.status === 404) {
+        topMsg.textContent = 'GET /maintenance not found. Register /maintenance GET route.';
+      } else if (!ping.ok) {
+        topMsg.textContent = 'Cannot reach backend. Is the server running and CORS enabled?';
+      } else {
+        topMsg.textContent = '';
+      }
+    }
+
+    function render(zonesArr, accidentsArr, maintenanceArr) {
+      // Build map
+      const map = {};
+      (zonesArr||[]).forEach(z => {
+        const k = (z.zone_name || z.zone || 'unknown').toString().toLowerCase();
+        map[k] = {
+          vehicle_count: z.vehicle_count ?? null,
+          avg_speed: z.avg_speed ?? null,
+          traffic_signal_count: z.traffic_signal_count ?? null,
+          accidentsCount: 0,
+          maintenanceCount: 0,
+          last: z.updatedAt || z.createdAt || null
+        };
+      });
+      (accidentsArr||[]).forEach(a => {
+        const k = (a.zone || a.zone_name || 'unknown').toString().toLowerCase();
+        if (!map[k]) map[k] = { vehicle_count:null, avg_speed:null, traffic_signal_count:null, accidentsCount:0, maintenanceCount:0, last:null };
+        map[k].accidentsCount++;
+        const d = a.updatedAt || a.createdAt || a.date || null;
+        if (d && (!map[k].last || new Date(d) > new Date(map[k].last))) map[k].last = d;
+      });
+      (maintenanceArr||[]).forEach(m => {
+        const k = (m.zone || m.zone_name || 'unknown').toString().toLowerCase();
+        if (!map[k]) map[k] = { vehicle_count:null, avg_speed:null, traffic_signal_count:null, accidentsCount:0, maintenanceCount:0, last:null };
+        map[k].maintenanceCount++;
+        const d = m.updatedAt || m.createdAt || m.expected_completion || null;
+        if (d && (!map[k].last || new Date(d) > new Date(map[k].last))) map[k].last = d;
+      });
+      ['north','south','east','west'].forEach(k => { if (!map[k]) map[k] = { vehicle_count:null, avg_speed:null, traffic_signal_count:null, accidentsCount:0, maintenanceCount:0, last:null }; });
+
+      // Counts
+      countsEl.textContent = `Zones: ${(zonesArr||[]).length} • Accidents: ${(accidentsArr||[]).length} • Maintenance: ${(maintenanceArr||[]).length}`;
+
+      const showHigh = !!(filterHigh && filterHigh.checked);
+
+      // Cards
+      cardsEl.innerHTML = '';
+      Object.keys(map).sort().forEach(k => {
+        const d = map[k];
+        const lvl = level(d.vehicle_count);
+        if (showHigh && lvl !== 'High') return;
+        cardsEl.insertAdjacentHTML('beforeend', `
+          <div class="bg-white rounded-xl p-4 shadow">
+            <div class="flex justify-between items-center">
+              <div class="text-sm text-slate-500 font-semibold">${k.toUpperCase()}</div>
+              <div>${badge(lvl)}</div>
+            </div>
+            <div class="mt-2 text-2xl font-bold">${d.vehicle_count ?? '—'}</div>
+            <div class="mt-1 text-sm text-slate-500">Avg speed: <span class="font-medium">${d.avg_speed ?? '—'}</span> km/h</div>
+            <div class="mt-1 text-sm text-slate-500">Signals: <span class="font-medium">${d.traffic_signal_count ?? '—'}</span> • Acc: <span class="font-medium">${d.accidentsCount}</span></div>
+          </div>
+        `);
+      });
+      if (!cardsEl.innerHTML.trim()) {
+        cardsEl.innerHTML = '<div class="col-span-full text-center text-sm text-slate-500 p-6 bg-white rounded-xl shadow">No data yet.</div>';
+      }
+
+      // Table
+      tbody.innerHTML = '';
+      Object.keys(map).sort().forEach(k => {
+        const d = map[k];
+        const lvl = level(d.vehicle_count);
+        if (showHigh && lvl !== 'High') return;
+        tbody.insertAdjacentHTML('beforeend', `
+          <tr>
+            <td class="px-4 py-3">${k.toUpperCase()}</td>
+            <td class="px-4 py-3">${badge(lvl)}</td>
+            <td class="px-4 py-3">${d.vehicle_count ?? '—'}</td>
+            <td class="px-4 py-3">${d.avg_speed ?? '—'}</td>
+            <td class="px-4 py-3">${d.traffic_signal_count ?? '—'}</td>
+            <td class="px-4 py-3">${d.accidentsCount}</td>
+            <td class="px-4 py-3">${d.maintenanceCount}</td>
+            <td class="px-4 py-3">${fmtDT(d.last)}</td>
+          </tr>
+        `);
+      });
+      if (!tbody.innerHTML.trim()) {
+        tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-6 text-center text-sm text-slate-500">No rows to show.</td></tr>';
+      }
+    }
+
+    async function loadAll() {
+      try {
+        statusEl.textContent = 'Fetching...';
+        tableMsg.textContent = 'Loading data…';
+
+        const [ping, z, a, m] = await Promise.all([
+          apiGet('/'),
+          apiGet('/zones'),
+          apiGet('/accidents'),
+          apiGet('/maintenance')
+        ]);
+        summarizeStatus(ping, z, a, m);
+
+        const zones = Array.isArray(z.data) ? z.data : (z.ok && typeof z.data === 'object' ? Object.values(z.data) : []);
+        const accidents = Array.isArray(a.data) ? a.data : [];
+        const maintenance = Array.isArray(m.data) ? m.data : [];
+
+        // Show raw JSON for easy check
+        rawJsonEl.textContent = JSON.stringify({ zones, accidents, maintenance }, null, 2);
+
+        render(zones, accidents, maintenance);
+
+        statusEl.textContent = 'Live';
+        lastUpdatedEl.textContent = 'Last updated: ' + new Date().toLocaleString();
+
+        // If everything 200 but arrays empty, guide user
+        if (ping.ok && z.ok && a.ok && m.ok && zones.length === 0 && accidents.length === 0 && maintenance.length === 0) {
+          tableMsg.innerHTML = 'No data found. Click "Add demo data" to insert sample records.';
+        } else {
+          tableMsg.textContent = '';
+        }
+      } catch (e) {
+        console.error('Load error', e);
+        statusEl.textContent = 'Error';
+        tableMsg.textContent = 'Could not load data.';
+      }
+    }
+
+    async function seedDemo() {
+      // Insert one zone, one accident, one maintenance
+      const now = new Date();
+      const in3d = new Date(Date.now() + 3*24*3600*1000);
+      const zoneBody = { zone: 'north', vehicle_count: 120, avg_speed: 35, traffic_signal_count: 10 };
+      const accBody = { zone: 'north', date: now.toISOString(), time: now.toTimeString().slice(0,5), severity: 'Major', cause: 'Signal failure', casualties: 1 };
+      const mntBody = { zone: 'north', road_name: 'Main St', status: 'Scheduled', expected_completion: in3d.toISOString() };
+
+      const r1 = await apiPost('/zones', zoneBody);
+      const r2 = await apiPost('/accidents', accBody);
+      const r3 = await apiPost('/maintenance', mntBody);
+
+      let msg = [];
+      msg.push(r1.ok ? 'zones: OK' : `zones: ${r1.status}`);
+      msg.push(r2.ok ? 'accidents: OK' : `accidents: ${r2.status}`);
+      msg.push(r3.ok ? 'maintenance: OK' : `maintenance: ${r3.status}`);
+
+      topMsg.innerHTML = (r1.ok && r2.ok && r3.ok)
+        ? '✅ Demo data inserted.'
+        : '⚠️ Demo insert issues: ' + msg.join(', ') + '. Check backend logs.';
+
+      await loadAll();
+    }
+
+    // Wire events
+    el('refreshBtn').addEventListener('click', loadAll);
+    el('seedBtn').addEventListener('click', seedDemo);
+    el('filterHigh').addEventListener('change', loadAll);
+    el('filterRecent')?.addEventListener('change', loadAll);
+
+    // Initial load + auto refresh
+    loadAll();
+    setInterval(loadAll, REFRESH_MS);
+  </script>
+</body>
+</html># Smart City Services
+

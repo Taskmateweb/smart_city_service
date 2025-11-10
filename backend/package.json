@@ -1,0 +1,17 @@
+{
+  "name": "smart-city-backend",
+  "version": "1.0.0",
+  "description": "Smart City Services Backend",
+  "main": "index.js",
+  "scripts": {
+    "start:traffic": "node traffic_service/index.js",
+    "start:waste": "node waste_service/index.js",
+    "start:safety": "node safety_service/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0",
+    "mongoose": "^8.19.1"
+  }
+}

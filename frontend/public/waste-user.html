@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Waste Collection Schedule | Smart City</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <header class="bg-gradient-to-r from-green-600 to-emerald-600 text-white shadow">
+    <div class="max-w-6xl mx-auto px-4 py-5 flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-semibold">🗑️ Smart City — Waste Collection Schedule</h1>
+        <p class="text-sm opacity-90">View waste pickup schedules by area & time slot</p>
+      </div>
+      <div class="flex items-center gap-3">
+        <button id="refreshBtn" class="bg-white text-slate-800 px-3 py-1 rounded-md font-medium shadow-sm hover:shadow">Refresh</button>
+        <span id="status" class="text-sm opacity-90">—</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-6xl mx-auto px-4 py-8 space-y-6">
+    <!-- Filters -->
+    <div class="bg-white rounded-xl shadow p-4 flex flex-wrap gap-4 items-center">
+      <label class="flex items-center gap-2 text-sm font-medium">
+        <input type="radio" name="slotFilter" value="" class="h-4 w-4" checked> All Slots
+      </label>
+      <label class="flex items-center gap-2 text-sm">
+        <input type="radio" name="slotFilter" value="morning" class="h-4 w-4"> Morning
+      </label>
+      <label class="flex items-center gap-2 text-sm">
+        <input type="radio" name="slotFilter" value="afternoon" class="h-4 w-4"> Afternoon
+      </label>
+      <label class="flex items-center gap-2 text-sm">
+        <input type="radio" name="slotFilter" value="evening" class="h-4 w-4"> Evening
+      </label>
+      <span id="counts" class="ml-auto text-xs text-slate-500">—</span>
+    </div>
+
+    <!-- Cards grid -->
+    <div id="cards" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div class="col-span-full text-center text-sm text-slate-500 p-6 bg-white rounded-xl shadow">Loading schedules…</div>
+    </div>
+
+    <div id="msg" class="text-sm text-slate-500 text-center"></div>
+  </main>
+
+  <footer class="max-w-6xl mx-auto px-4 py-6 text-sm text-slate-500">
+    &copy; 2025 Smart City Services. All rights reserved.
+  </footer>
+
+  <script src="assets/js/waste-user.js"></script>
+</body>
+</html>
